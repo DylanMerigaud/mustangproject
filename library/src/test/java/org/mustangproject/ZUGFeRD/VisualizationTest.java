@@ -20,6 +20,7 @@
  */
 package org.mustangproject.ZUGFeRD;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -226,6 +227,25 @@ public class VisualizationTest extends ResourceCase {
 		// text/html is not permitted: nothing embedded, no link, no script
 		java.util.List<String> scripts = pdfProbe(ublScriptInjectionProbe("text/html", PROBE_FILENAME_HTML), "script-injection-probe-ubl-html.de.pdf");
 		assertEquals(java.util.List.of(), scripts);
+	}
+
+	/**
+	 * https://github.com/ZUGFeRD/mustangproject/issues/1378: whitespace in the base64 text of an
+	 * attachment (here one line break per 76 characters) is not part of the data
+	 */
+	@Test
+	public void testUBLPDFVisualizationEmbedsLineWrappedAttachment() throws Exception {
+		byte[] data = new byte[1000];
+		for (int i = 0; i < data.length; i++) {
+			data[i] = (byte) i;
+		}
+		String wrapped = java.util.Base64.getMimeEncoder(76, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(data);
+		String xml = ublScriptInjectionProbe("image/png", "wrapped.png").replace(PROBE_ATTACHMENT, wrapped);
+
+		try (PDDocument doc = Loader.loadPDF(new ZUGFeRDVisualizer().toPDF(xml, Language.DE))) {
+			byte[] embedded = doc.getDocumentCatalog().getNames().getEmbeddedFiles().getNames().get("wrapped.png").getEmbeddedFile().toByteArray();
+			assertArrayEquals(data, embedded);
+		}
 	}
 
 	@Test
